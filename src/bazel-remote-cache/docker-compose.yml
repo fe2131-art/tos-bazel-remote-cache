@@ -1,0 +1,166 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official bazel-remote image
+    # (buchgr/bazel-remote-cache
+    # on Docker Hub, the
+    # project's own image per its
+    # README), version-pinned to
+    # the v2.6.4 tag for amd64
+    # and arm64 (verified from
+    # the Docker Hub API), not
+    # latest. The image is
+    # bundled unmodified.
+    # bazel-remote is Apache-2.0
+    # licensed, bundled
+    # dependencies under their
+    # own licences, and the Bazel
+    # and bazel-remote names are
+    # trademarks of their owners
+    # (see the .lang, disclosed
+    # in all 26 languages). It is
+    # a remote build cache for
+    # Bazel and other REAPI
+    # clients in one container on
+    # this one HTTP port: Bazel
+    # clients use
+    # --remote_cache=http://<NAS>:18435
+    # for the HTTP CAS and
+    # ActionCache REST API. It
+    # has NO web UI. The upstream
+    # gRPC API (port 9092) is
+    # disabled by the command
+    # below and is not published,
+    # so grpc:// remote_cache
+    # clients cannot use this
+    # package; the HTTP API
+    # covers the main cache
+    # function (verified live:
+    # CAS and ActionCache
+    # PUT/GET and /status).
+    image: buchgr/bazel-remote-cache:v2.6.4
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # /data is the TOS app data
+    # folder: it holds the disk
+    # cache (cas.v2, ac.v2 and
+    # raw.v2) with the cached
+    # build artifacts, capped at
+    # 10 GiB with least recently
+    # used eviction. Privacy:
+    # anyone who can read the app
+    # data folder can read the
+    # cached artifacts; protect
+    # and back up the folder as
+    # needed. Deleting the app
+    # data folder deletes the
+    # whole cache (disclosed in
+    # all 26 languages). Do not
+    # put other files in this
+    # folder: the server refuses
+    # to start if it finds
+    # unexpected files there
+    # (verified live).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+    # HTTP cache API (8080 inside
+    # the container) at
+    # http://<NAS>:18435/.
+    # WARNING: authentication is
+    # disabled. Upstream supports
+    # .htpasswd basic auth, mTLS
+    # and LDAP, but the official
+    # image is distroless (no
+    # shell or tools) so a random
+    # initial credential cannot be
+    # generated inside this single
+    # container, and no fixed
+    # credential is packaged.
+    # Anyone who can reach this
+    # port can read, write and
+    # poison cache entries, and
+    # the traffic is plain HTTP,
+    # unencrypted on the LAN. Use
+    # it only on a trusted LAN
+    # (or behind a VPN /
+    # authenticating HTTPS
+    # reverse proxy) and never
+    # expose it to the internet
+    # (see the .lang, disclosed
+    # in all 26 languages). Only
+    # this one host port is
+    # published.
+    ports:
+      - "18435:8080"
+    # No credential is packaged
+    # and no proxy backend is
+    # configured; only the
+    # timezone and a loopback
+    # proxy bypass are set.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+    # Explicit unprivileged user,
+    # matching the official
+    # image's own user (uid/gid
+    # 65532, the distroless
+    # nonroot user); the server
+    # does not run as root. The
+    # data folder must be
+    # writable by this user.
+    user: "65532:65532"
+    # Startup arguments appended
+    # to the image entrypoint
+    # (--http_address=:8080
+    # --dir=/data
+    # --profile_address=:6060):
+    # --max_size caps the disk
+    # cache at 10 GiB (required
+    # upstream), --grpc_address
+    # =none disables the gRPC
+    # listener (9092) and
+    # --profile_address=none
+    # disables the entrypoint's
+    # pprof profiling listener
+    # (6060); both overrides were
+    # verified live. No htpasswd,
+    # TLS, LDAP or proxy backend
+    # is configured.
+    command: ["--max_size", "10", "--grpc_address=none", "--profile_address=none"]
+    # Third-party API
+    # disclosure: no external
+    # service is contacted by
+    # default and no telemetry or
+    # analytics is sent. Only if
+    # an admin reconfigures the
+    # container does bazel-remote
+    # use an Amazon S3, Google
+    # Cloud Storage, Azure Blob
+    # Storage, HTTP or gRPC proxy
+    # backend, or an LDAP server
+    # for authentication; none of
+    # these is configured in this
+    # package. This is disclosed
+    # in the .lang in all 26
+    # languages.
+    # No healthcheck: the
+    # distroless image ships no
+    # shell, curl or wget, and
+    # its only executable has an
+    # architecture-specific name
+    # (bazel-remote-linux-amd64
+    # on amd64), so no single
+    # in-container probe command
+    # works for both
+    # architectures in this
+    # shared compose file. The
+    # service is verified by the
+    # live boot check instead
+    # (see
+    # research/terramaster-apps-206.md).
+
+x-app-meta:
+  web:
+    port: 18435
+    protocol: http
